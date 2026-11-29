@@ -59,7 +59,9 @@ jobs:
       - run: npm ci
       - name: Kotlin core tests (contract fixtures, store, sync, Google Drive)
         working-directory: mobile
-        run: ./gradlew :shared:jvmTest
+        # The test writes shared/build/sync-fixtures-kotlin, which the TypeScript step reads back. That directory is a side
+        # effect, not a Gradle output, so a FROM-CACHE test would skip it and leave the fixture missing: force the run.
+        run: ./gradlew :shared:jvmTest --rerun
       - name: TypeScript reads what Kotlin wrote
         working-directory: server
         env:
