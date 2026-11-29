@@ -1,10 +1,12 @@
 import { Extension, InputRule, type Editor } from '@tiptap/core';
-import { TextSelection } from '@tiptap/pm/state';
+import type { ResolvedPos } from '@tiptap/pm/model';
+import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 
 /**
  * Writing behaviour for a note that the extensions in StarterKit do not cover: turning a checklist typed as a list
- * marker (`- [ ] `, `* [x] `) into a real task list, and cleaning pasted HTML. Shared by the web editor and the editor
- * embedded in the mobile apps.
+ * marker (`- [ ] `, `* [x] `) into a real task list, cleaning pasted HTML, and keeping a partial selection out of the
+ * lines the user did not select when it becomes a list. Shared by the web editor and the editor embedded in the mobile
+ * apps.
  */
 
 /** Nearest ancestor with one of these names, if any. */
@@ -248,4 +250,60 @@ export function indentCodeBlock(editor: Editor, outdent = false): boolean {
   return editor.view.someProp('handleKeyDown', (handler) => handler(editor.view, event)) === true;
 }
 
-export const writingBehaviour = [TaskInputRules, CleanPaste];
+/** Where splitting at a selection edge would break an item or a code line instead of a plain paragraph. */
+const UNSELECTABLE_EDGE = new Set(['bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'codeBlock']);
+
+function insideListOrCode($pos: ResolvedPos): boolean {
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    if (UNSELECTABLE_EDGE.has($pos.node(depth).type.name)) return true;
+  }
+  return false;
+}
+
+/**
+ * A paragraph can hold several visual lines joined by hard breaks, and a selection can start or end in the middle of one.
+ * The list commands of Tiptap wrap whole blocks, so a partial selection would turn the entire paragraph into one item and
+ * put its bullet next to a line the user never selected. Splitting the block at the selection edges keeps the unselected
+ * text out of the list, and the split and the wrapping share one transaction, so a single undo puts the note back.
+ */
+function splitSelectionEdges(tr: Transaction, state: EditorState): void {
+  const { from, to } = state.selection;
+  if (from === to) return;
+  const $from = tr.doc.resolve(from);
+  const $to = tr.doc.resolve(to);
+  if (insideListOrCode($from) || insideListOrCode($to)) return;
+  const splitTo = $to.parent.isTextblock && $to.parentOffset > 0 && $to.parentOffset < $to.parent.content.size;
+  const splitFrom = $from.parent.isTextblock && $from.parentOffset > 0;
+  if (!splitFrom && !splitTo) return;
+  // Later position first: splitting at `to` keeps `from` valid without remapping it by hand.
+  if (splitTo) tr.split(to);
+  if (splitFrom) tr.split(from);
+  tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(from, 1), tr.mapping.map(to, -1)));
+}
+
+/**
+ * Wraps the three list commands of the toolbar, the mobile formatting bar, the `/` menu and the keyboard shortcuts: they
+ * all go through these command names. The wrapping itself is Tiptap's own `toggleList`, so toggling an existing list off
+ * and converting between list types keep working exactly as before.
+ */
+const ListSelectionEdges = Extension.create({
+  name: 'listSelectionEdges',
+  addCommands() {
+    return {
+      toggleBulletList: () => ({ tr, state, chain, dispatch }) => {
+        if (dispatch) splitSelectionEdges(tr, state);
+        return chain().toggleList('bulletList', 'listItem').run();
+      },
+      toggleOrderedList: () => ({ tr, state, chain, dispatch }) => {
+        if (dispatch) splitSelectionEdges(tr, state);
+        return chain().toggleList('orderedList', 'listItem').run();
+      },
+      toggleTaskList: () => ({ tr, state, chain, dispatch }) => {
+        if (dispatch) splitSelectionEdges(tr, state);
+        return chain().toggleList('taskList', 'taskItem').run();
+      },
+    };
+  },
+});
+
+export const writingBehaviour = [TaskInputRules, CleanPaste, ListSelectionEdges];

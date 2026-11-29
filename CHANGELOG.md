@@ -6,6 +6,14 @@ when a `v*` tag is pushed; the section of the tag becomes the release notes.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-29
+
+### Fixed
+- **Turning part of a paragraph into a list no longer marks a line above it.** A paragraph can hold several visual lines
+  joined by hard breaks (Shift-Enter, or content pasted from another editor). Selecting the last lines and choosing a list
+  used to convert the whole paragraph, so the bullet appeared next to its first line instead of the selected text. Now only
+  the selected lines become list items, and a single undo puts the note back.
+
 ## [0.7.0] - 2026-11-29
 
 ### Added
