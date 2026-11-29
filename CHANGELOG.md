@@ -6,6 +6,13 @@ when a `v*` tag is pushed; the section of the tag becomes the release notes.
 
 ## [Unreleased]
 
+### Changed
+- **Writing in the note editor is smoother and more predictable.** Enter splits list items and leaves an empty list or
+  quote, `- [ ] ` or `* [x] ` typed at the start of a line becomes a real checklist instead of a bullet full of brackets,
+  and lists and code blocks keep their indent shortcuts. Tab outside them keeps its usual navigation. Pastes from Word and
+  Google Docs drop their leftover styles but keep links, pictures, checklists and due dates. Line spacing and the
+  indentation of lists, nested lists and checklists are consistent in the web and mobile editors.
+
 ## [0.6.1] - 2026-11-13
 
 ### Fixed
