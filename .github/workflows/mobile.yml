@@ -16,6 +16,9 @@ on:
       - 'docs/SYNC-FORMAT.md'
       - 'web/src/embed/**'
       - 'web/src/editorSchema.ts'
+      - 'web/src/editorBehavior.ts'
+      - 'web/src/editorSlash.ts'
+      - 'web/src/menuPlacement.ts'
       - 'web/src/prosemirror.css'
       - 'web/src/AudioNode.ts'
       - '.github/workflows/mobile.yml'
@@ -31,6 +34,9 @@ on:
       - 'docs/SYNC-FORMAT.md'
       - 'web/src/embed/**'
       - 'web/src/editorSchema.ts'
+      - 'web/src/editorBehavior.ts'
+      - 'web/src/editorSlash.ts'
+      - 'web/src/menuPlacement.ts'
       - 'web/src/prosemirror.css'
       - 'web/src/AudioNode.ts'
       - '.github/workflows/mobile.yml'
@@ -82,6 +88,11 @@ jobs:
           # Google Drive sync (docs/GOOGLE-DRIVE-SETUP.md); without it the app builds with sync not offered.
           OPENNOTE_GOOGLE_ANDROID_CLIENT_ID: ${{ vars.GOOGLE_ANDROID_CLIENT_ID }}
         run: ./gradlew :androidApp:assembleDebug
+      - name: Build the release APK (R8, debug-signed without secrets)
+        working-directory: mobile
+        env:
+          OPENNOTE_GOOGLE_ANDROID_CLIENT_ID: ${{ vars.GOOGLE_ANDROID_CLIENT_ID }}
+        run: ./gradlew :androidApp:assembleRelease
 
   # macOS minutes are the expensive ones: the iOS job runs after the cheap core job has passed.
   ios:

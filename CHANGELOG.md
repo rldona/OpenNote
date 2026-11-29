@@ -6,6 +6,28 @@ when a `v*` tag is pushed; the section of the tag becomes the release notes.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
+### Added
+- **A signed Android APK in every GitHub release.** Android is built and its signature and version are verified alongside
+  the desktop installers; a failure in either platform stops the release instead of publishing an incomplete download set.
+- **A `/` menu in the note editor.** Typing `/` at the start of a line, or after a space, opens a small menu with normal
+  text, headings, lists, checklist, quote, code block, table and divider. It filters as you type (in English or Spanish,
+  accents optional) and works with the arrow keys and Enter, with the mouse or by touch. The same menu is in the web,
+  desktop and mobile editors.
+- **Context menus for notes.** On web and desktop, right-clicking a note (or pressing Shift+F10/the menu key) opens its
+  actions: open, pin or unpin, duplicate, save as template, export Markdown or ENEX, and move to the trash. In the trash it
+  offers restore and permanent deletion with the same confirmation as the note header. The menu follows the keyboard
+  (arrows, Home/End, Escape) and gives focus back to the row when it closes. On Android, a long press on a note row opens
+  the same actions in a menu anchored to the row, including restore and permanent deletion in the trash.
+
+### Changed
+- **Writing in the note editor is smoother and more predictable.** Enter splits list items and leaves an empty list or
+  quote, `- [ ] ` or `* [x] ` typed at the start of a line becomes a real checklist instead of a bullet full of brackets,
+  and lists and code blocks keep their indent shortcuts. Tab outside them keeps its usual navigation. Pastes from Word and
+  Google Docs drop their leftover styles but keep links, pictures, checklists and due dates. Line spacing and the
+  indentation of lists, nested lists and checklists are consistent in the web and mobile editors.
+
 ## [0.6.1] - 2026-11-13
 
 ### Fixed

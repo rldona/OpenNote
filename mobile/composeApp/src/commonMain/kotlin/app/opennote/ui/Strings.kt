@@ -1,5 +1,8 @@
 package app.opennote.ui
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 /** Interface texts in English and Spanish, the two languages of the web app (web/src/i18n.ts). */
 class Strings(val es: Boolean) {
     private fun t(en: String, sp: String) = if (es) sp else en
@@ -76,6 +79,8 @@ class Strings(val es: Boolean) {
     val sortCreated = t("Date created", "Fecha de creación")
     val sortTitle = t("Title", "Título")
     val open = t("Open", "Pendientes")
+    val openNote = t("Open note", "Abrir nota")
+    val noteActions = t("Note actions", "Acciones de la nota")
     val done = t("Done", "Hechas")
     val overdue = t("Overdue", "Vencidas")
     val today = t("Today", "Hoy")
@@ -206,6 +211,24 @@ class Strings(val es: Boolean) {
     val outdent = t("Outdent", "Reducir sangría")
     val micDenied = t("OpenNote cannot use the microphone. Allow it in the system settings.", "OpenNote no puede usar el micrófono. Permítelo en los ajustes del sistema.")
     fun conflict(n: Int) = t("$n conflict copies", "$n copias de conflicto")
+
+    /**
+     * Labels of the editor's `/` menu (web/src/editorSlash.ts), as the JSON object the embedded page reads. Built by the
+     * serializer, so quotes and backslashes in a translation cannot break the script that loads the note.
+     */
+    fun slashLabelsJson(): String = buildJsonObject {
+        put("paragraph", paragraph)
+        put("heading1", heading1)
+        put("heading2", heading2)
+        put("bullets", bullets)
+        put("numbers", numbers)
+        put("checklist", checklist)
+        put("quote", quote)
+        put("code", code)
+        put("table", table)
+        put("rule", divider)
+        put("insert", insert)
+    }.toString()
 }
 
 /** The device's language decides; only English and Spanish exist. */

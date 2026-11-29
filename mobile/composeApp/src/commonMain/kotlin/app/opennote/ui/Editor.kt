@@ -84,5 +84,5 @@ object EditorFiles {
 }
 
 /** The script that loads a note once the page is ready. */
-internal fun loadScript(html: String, dark: Boolean, editable: Boolean) =
-    "OpenNoteEditor.setTheme({dark: $dark}); OpenNoteEditor.load({html: ${jsString(html)}, editable: $editable, placeholder: '…'});"
+internal fun loadScript(html: String, dark: Boolean, editable: Boolean, slashLabels: String = strings.slashLabelsJson()) =
+    "OpenNoteEditor.setTheme({dark: $dark}); OpenNoteEditor.load({html: ${jsString(html)}, editable: $editable, placeholder: '…', slash: $slashLabels});"

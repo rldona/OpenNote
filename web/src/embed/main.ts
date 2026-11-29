@@ -16,6 +16,8 @@
  */
 import { Editor } from '@tiptap/core';
 import { noteExtensions } from '../editorSchema';
+import { indentCodeBlock } from '../editorBehavior';
+import type { SlashLabels } from '../editorSlash';
 import '../prosemirror.css';
 import './embed.css';
 
@@ -104,9 +106,15 @@ const COMMANDS: Record<string, (ed: Editor, arg?: string) => void> = {
   bulletList: (ed) => ed.chain().focus().toggleBulletList().run(),
   orderedList: (ed) => ed.chain().focus().toggleOrderedList().run(),
   taskList: (ed) => ed.chain().focus().toggleTaskList().run(),
-  /** Nest or un-nest the current list item (checklist items too). */
-  indent: (ed) => ed.chain().focus().sinkListItem(ed.isActive('taskItem') ? 'taskItem' : 'listItem').run(),
-  outdent: (ed) => ed.chain().focus().liftListItem(ed.isActive('taskItem') ? 'taskItem' : 'listItem').run(),
+  /** Nest or un-nest the current list item (checklist items too). In a code block, indent two spaces like Tab. */
+  indent: (ed) => {
+    if (indentCodeBlock(ed)) return;
+    ed.chain().focus().sinkListItem(ed.isActive('taskItem') ? 'taskItem' : 'listItem').run();
+  },
+  outdent: (ed) => {
+    if (indentCodeBlock(ed, true)) return;
+    ed.chain().focus().liftListItem(ed.isActive('taskItem') ? 'taskItem' : 'listItem').run();
+  },
   /** arg: YYYY-MM-DD, or empty to clear. Only inside a checklist item. */
   due: (ed, arg) => { if (ed.isActive('taskItem')) ed.chain().focus().updateAttributes('taskItem', { due: arg || null }).run(); },
   /** arg: URL, or empty to remove the link. */
@@ -134,14 +142,20 @@ const COMMANDS: Record<string, (ed: Editor, arg?: string) => void> = {
 };
 
 const api = {
-  load({ html, editable = true, placeholder = '…' }: { html: string; editable?: boolean; placeholder?: string }) {
+  load({ html, editable = true, placeholder = '…', slash }: {
+    html: string;
+    editable?: boolean;
+    placeholder?: string;
+    /** Optional, partial labels of the `/` menu in the host's language; the rest keep their English defaults. */
+    slash?: Partial<SlashLabels>;
+  }) {
     // The page (and the WebView) stays loaded between notes; only the editor is rebuilt, so opening a note is quick and the
     // undo history of one note never reaches the next.
     flushPending();
     editor?.destroy();
     editor = new Editor({
       element: document.getElementById('editor')!,
-      extensions: noteExtensions(placeholder),
+      extensions: noteExtensions(placeholder, { slash: slash ?? true }),
       editable,
       content: html,
       onUpdate: () => {
