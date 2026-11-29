@@ -98,13 +98,197 @@ jobs:
             desktop/release/*.deb
           if-no-files-found: error
 
+  android:
+    name: Android (.apk)
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build:embed -w web
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            name="${GITHUB_REF_NAME#v}"
+          else
+            # workflow_dispatch is limited to refs/heads/main: build a controlled validation version, never publish it.
+            name="0.0.1"
+          fi
+          if [[ ! "$name" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Invalid version '$name'; expected MAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          major=$((10#${BASH_REMATCH[1]}))
+          minor=$((10#${BASH_REMATCH[2]}))
+          patch=$((10#${BASH_REMATCH[3]}))
+          if (( major > 210000 || minor > 99 || patch > 99 )); then
+            echo "::error::Version '$name' is outside the supported range (minor/patch 0-99, major 0-210000)"
+            exit 1
+          fi
+          code=$((major * 10000 + minor * 100 + patch))
+          if (( code < 1 || code > 2100000000 )); then
+            echo "::error::Version '$name' maps to an invalid versionCode $code"
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Check signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing repository secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/opennote-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          if [ ! -s "$keystore" ]; then
+            echo "::error::Decoded keystore is empty"
+            exit 1
+          fi
+          chmod 600 "$keystore"
+
+      - name: Validate keystore credentials
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Output is discarded: only proves the store password and alias are valid; no key material is printed.
+          keytool -list \
+            -keystore "$RUNNER_TEMP/opennote-release.jks" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "$ANDROID_KEY_ALIAS" >/dev/null
+
+      - name: Build signed release APK
+        working-directory: mobile
+        env:
+          OPENNOTE_VERSION_NAME: ${{ steps.version.outputs.name }}
+          OPENNOTE_GOOGLE_ANDROID_CLIENT_ID: ${{ vars.GOOGLE_ANDROID_CLIENT_ID }}
+          OPENNOTE_ANDROID_KEYSTORE: ${{ runner.temp }}/opennote-release.jks
+          OPENNOTE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          OPENNOTE_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          OPENNOTE_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew :androidApp:assembleRelease
+
+      - name: Verify signature and version
+        env:
+          EXPECTED_VERSION_NAME: ${{ steps.version.outputs.name }}
+          EXPECTED_VERSION_CODE: ${{ steps.version.outputs.code }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk_dir="mobile/androidApp/build/outputs/apk/release"
+          if [ ! -d "$apk_dir" ]; then
+            echo "::error::Release APK directory not found: $apk_dir"
+            exit 1
+          fi
+          apk_count="$(find "$apk_dir" -maxdepth 1 -type f -name '*.apk' | wc -l | tr -d '[:space:]')"
+          if [ "$apk_count" -ne 1 ]; then
+            echo "::error::Expected exactly one release APK, found $apk_count in $apk_dir"
+            find "$apk_dir" -maxdepth 1 -type f -name '*.apk' -print
+            exit 1
+          fi
+          apk="$(find "$apk_dir" -maxdepth 1 -type f -name '*.apk' -print)"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$sdk" ]; then
+            echo "::error::ANDROID_HOME and ANDROID_SDK_ROOT are both empty"
+            exit 1
+          fi
+          if [ ! -d "$sdk/build-tools" ]; then
+            echo "::error::Android SDK build-tools directory not found under $sdk"
+            exit 1
+          fi
+          build_tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          if [ -z "$build_tools" ] || [ ! -x "$build_tools/apksigner" ]; then
+            echo "::error::apksigner not found under $sdk/build-tools"
+            exit 1
+          fi
+          verify_output="$("$build_tools/apksigner" verify --verbose --print-certs "$apk")"
+          printf '%s\n' "$verify_output"
+          if ! grep -Eq '^Verified using v2 scheme.*: true' <<< "$verify_output"; then
+            echo "::error::APK is not signed with APK Signature Scheme v2"
+            exit 1
+          fi
+          if grep -qi 'Android Debug' <<< "$verify_output"; then
+            echo "::error::APK is signed with the Android debug certificate"
+            exit 1
+          fi
+          if [ -x "$build_tools/aapt" ]; then
+            aapt="$build_tools/aapt"
+          elif [ -x "$build_tools/aapt2" ]; then
+            aapt="$build_tools/aapt2"
+          else
+            echo "::error::aapt/aapt2 not found under $build_tools; cannot verify versionName/versionCode"
+            exit 1
+          fi
+          badging="$("$aapt" dump badging "$apk")"
+          actual_name="$(sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" <<< "$badging" | head -1)"
+          actual_code="$(sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" <<< "$badging" | head -1)"
+          if [ "$actual_name" != "$EXPECTED_VERSION_NAME" ] || [ "$actual_code" != "$EXPECTED_VERSION_CODE" ]; then
+            echo "::error::APK versionName/versionCode ($actual_name/$actual_code) do not match expected $EXPECTED_VERSION_NAME/$EXPECTED_VERSION_CODE"
+            exit 1
+          fi
+          mkdir -p android-artifact
+          cp "$apk" "android-artifact/OpenNote-${EXPECTED_VERSION_NAME}.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && 'OpenNote-Android' || 'OpenNote-Android-validation' }}
+          path: android-artifact/OpenNote-${{ steps.version.outputs.name }}.apk
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Remove decoded keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/opennote-release.jks"
+
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -124,3 +308,4 @@ jobs:
         with:
           files: artifacts/*
           body_path: release-notes.md
+          fail_on_unmatched_files: true
