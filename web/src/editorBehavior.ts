@@ -238,4 +238,14 @@ const CleanPaste = Extension.create({
   },
 });
 
+/**
+ * Indent/outdent inside a code block, through the Tab/Shift-Tab keymap StarterKit installs (two spaces), so the mobile
+ * formatting bar behaves exactly like the keyboard. Returns false outside a code block.
+ */
+export function indentCodeBlock(editor: Editor, outdent = false): boolean {
+  if (!editor.isActive('codeBlock')) return false;
+  const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: outdent, bubbles: true, cancelable: true });
+  return editor.view.someProp('handleKeyDown', (handler) => handler(editor.view, event)) === true;
+}
+
 export const writingBehaviour = [TaskInputRules, CleanPaste];

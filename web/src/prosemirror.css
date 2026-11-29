@@ -61,3 +61,26 @@
   border-radius: 999px; padding: 0 8px; align-self: center; white-space: nowrap;
 }
 .ProseMirror audio { display: block; width: min(420px, 100%); margin: .6em 0; }
+
+/* The `/` menu, shared by the web editor and the embedded one. Outside the note body, so it carries token fallbacks. */
+.slash-menu {
+  position: fixed; z-index: 1000; min-width: 210px; max-width: min(320px, calc(100vw - 16px));
+  max-height: min(320px, 60vh); overflow-y: auto; padding: 4px;
+  background: var(--bg, #fff); color: var(--fg, #1b211e);
+  border: 1px solid var(--border, #e4e7e2); border-radius: var(--radius, 10px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+}
+.slash-menu[hidden] { display: none; }
+.slash-option {
+  display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 5px 9px;
+  border-radius: 7px; cursor: pointer; user-select: none;
+}
+.slash-option[aria-selected='true'] { background: var(--accent-soft, #e8f3ed); }
+.slash-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 24px; color: var(--muted, #667069); font-size: 13px;
+}
+.slash-label { min-width: 0; font-size: 14px; }
+@media (pointer: coarse) {
+  .slash-option { min-height: 44px; }
+}

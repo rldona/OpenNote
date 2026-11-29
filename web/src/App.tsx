@@ -12,6 +12,8 @@ import { PromptHost, askText } from './Prompt';
 import { NotebooksOverview } from './Notebooks';
 import { SearchPanel } from './Search';
 import { SwipeRow } from './Swipe';
+import { NoteContextMenu } from './NoteContextMenu';
+import type { NoteMenuAction } from './noteMenu';
 import { ACCENTS, usePrefs, type Accent, type SortKey, type Theme } from './prefs';
 import { useLayout } from './layout';
 import { isEncryptedHtml, type NoteCipher } from './crypto';
@@ -61,6 +63,8 @@ export function App() {
   const [syncInfo, setSyncInfo] = useState<{ on: boolean; status: SyncStatus | null }>({ on: false, status: null });
   const [, setClock] = useState(0);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  /** The note row whose context menu is open (web and desktop, never the phone layout). */
+  const [noteMenu, setNoteMenu] = useState<{ note: NoteSummary; x: number; y: number; opener: HTMLElement } | null>(null);
   const [backlinks, setBacklinks] = useState<{ id: string; title: string }[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [showSync, setShowSync] = useState(false);
@@ -104,6 +108,9 @@ export function App() {
   const phoneSearchInput = useRef<HTMLInputElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const importFilesInput = useRef<HTMLInputElement>(null);
+  /** Global shortcuts must not react ("/", Escape…) while the note menu has focus. */
+  const noteMenuOpen = useRef(false);
+  noteMenuOpen.current = noteMenu !== null;
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQuery(query), 200);
@@ -349,6 +356,7 @@ export function App() {
   // Shortcuts: "/" and Ctrl/Cmd+K open the search panel, Ctrl/Cmd+N starts a note.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (noteMenuOpen.current) return;
       const el = e.target as HTMLElement | null;
       const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
       if ((e.key === '/' && !typing && !e.metaKey && !e.ctrlKey) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !e.shiftKey && !e.altKey)) {
@@ -383,6 +391,68 @@ export function App() {
   const afterRemoval = async () => {
     select(null);
     await Promise.all([refreshList(), refreshMeta()]);
+  };
+
+  // Operations by id, so the note header, a swipe and the context menu all work on the row they were invoked from,
+  // never on whatever note happens to be open.
+  const pinNote = async (id: string, pinned: boolean) => {
+    const saved = await api.updateNote(id, { pinned });
+    setNote((cur) => (cur && cur.id === id ? { ...cur, ...saved, content: cur.content } : cur));
+    await Promise.all([refreshList(), refreshMeta()]);
+  };
+  const duplicateNote = async (id: string) => {
+    const copy = await api.duplicate(id);
+    await Promise.all([refreshList(), refreshMeta()]);
+    select(copy.id);
+  };
+  const saveTemplateNote = async (id: string) => {
+    await api.saveTemplate(id);
+    setToast(t('templateSaved'));
+    void refreshMeta();
+  };
+  const trashNote = async (id: string) => {
+    await api.trashNote(id);
+    if (id === selectedId) select(null);
+    await Promise.all([refreshList(), refreshMeta()]);
+  };
+  const restoreNote = async (id: string) => {
+    await api.restoreNote(id);
+    if (id === selectedId) select(null);
+    await Promise.all([refreshList(), refreshMeta()]);
+  };
+  const deleteNote = async (id: string) => {
+    await api.deleteNote(id);
+    if (id === selectedId) select(null);
+    await Promise.all([refreshList(), refreshMeta()]);
+  };
+
+  const runNoteMenuAction = async (action: NoteMenuAction, target: NoteSummary) => {
+    switch (action) {
+      case 'open': select(target.id); break;
+      case 'pin': await pinNote(target.id, true); setToast(t('pinned1')); break;
+      case 'unpin': await pinNote(target.id, false); setToast(t('unpinned')); break;
+      case 'duplicate': await duplicateNote(target.id); break;
+      case 'template': await saveTemplateNote(target.id); break;
+      case 'trash': await trashNote(target.id); setToast(t('movedToTrash')); break;
+      case 'restore': await restoreNote(target.id); break;
+      case 'deleteForever':
+        if (!window.confirm(t('confirmDelete'))) return;
+        await deleteNote(target.id);
+        break;
+      case 'exportMd':
+      case 'exportEnex':
+        break;
+    }
+  };
+
+  const openNoteMenu = (e: React.MouseEvent<HTMLButtonElement>, n: NoteSummary) => {
+    if (phone || checked.size > 0) return;
+    e.preventDefault();
+    const box = e.currentTarget.getBoundingClientRect();
+    // Shift+F10 and the menu key may report no pointer coordinates: place it at the row then.
+    const x = e.clientX || box.left + 24;
+    const y = e.clientY || box.top + Math.min(box.height || 32, 32);
+    setNoteMenu({ note: n, x, y, opener: e.currentTarget });
   };
 
   const title = useMemo(() => {
@@ -856,25 +926,23 @@ export function App() {
                   label: n.pinned ? t('unpin') : t('pin'),
                   icon: 'pin',
                   run: async () => {
-                    await api.updateNote(n.id, { pinned: !n.pinned });
+                    await pinNote(n.id, !n.pinned);
                     setToast(n.pinned ? t('unpinned') : t('pinned1'));
-                    await Promise.all([refreshList(), refreshMeta()]);
                   },
                 }}
                 left={{
                   label: t('delete'),
                   icon: 'trash',
                   run: async () => {
-                    await api.trashNote(n.id);
-                    if (n.id === selectedId) select(null);
+                    await trashNote(n.id);
                     setToast(t('movedToTrash'));
-                    await Promise.all([refreshList(), refreshMeta()]);
                   },
                 }}
               >
               <button
                 className={`note-item ${n.id === selectedId ? 'active' : ''} ${checked.has(n.id) ? 'checked' : ''}`}
                 aria-pressed={checked.has(n.id)}
+                onContextMenu={(e) => openNoteMenu(e, n)}
                 onClick={(e) => {
                   if (e.metaKey || e.ctrlKey || checked.size > 0) {
                     setChecked((cur) => {
@@ -948,26 +1016,18 @@ export function App() {
               note={note}
               notebooks={notebooks}
               onPatch={patchNote}
-              onTrash={async () => { await api.trashNote(note.id); await afterRemoval(); }}
-              onRestore={async () => { await api.restoreNote(note.id); await afterRemoval(); }}
+              onPin={(pinned) => pinNote(note.id, pinned)}
+              onTrash={() => trashNote(note.id)}
+              onRestore={() => restoreNote(note.id)}
               onDelete={async () => {
                 if (!window.confirm(t('confirmDelete'))) return;
-                await api.deleteNote(note.id);
-                await afterRemoval();
+                await deleteNote(note.id);
               }}
               onHistory={async () => setHistory(await api.versions(note.id))}
-              onDuplicate={async () => {
-                const copy = await api.duplicate(note.id);
-                await Promise.all([refreshList(), refreshMeta()]);
-                select(copy.id);
-              }}
+              onDuplicate={() => duplicateNote(note.id)}
               focus={prefs.focus}
               onFocus={() => setPrefs({ focus: !prefs.focus })}
-              onSaveTemplate={async () => {
-                await api.saveTemplate(note.id);
-                setToast(t('templateSaved'));
-                void refreshMeta();
-              }}
+              onSaveTemplate={() => saveTemplateNote(note.id)}
               onBack={phone ? goBack : undefined}
             />
             {isEncryptedHtml(note.content) && unlocked?.id !== note.id ? (
@@ -1006,6 +1066,18 @@ export function App() {
             <Icon name="menu" size={22} /><span>{t('more')}</span>
           </button>
         </nav>
+      )}
+
+      {noteMenu && (
+        <NoteContextMenu
+          key={noteMenu.note.id}
+          note={noteMenu.note}
+          x={noteMenu.x}
+          y={noteMenu.y}
+          opener={noteMenu.opener}
+          onClose={() => setNoteMenu(null)}
+          onAction={(action) => void runNoteMenuAction(action, noteMenu.note)}
+        />
       )}
 
       {history && note && (
@@ -1068,6 +1140,7 @@ interface MetaProps {
   note: Note;
   notebooks: Notebook[];
   onPatch: (p: Partial<Note>) => Promise<void>;
+  onPin: (pinned: boolean) => Promise<void>;
   onTrash: () => Promise<void>;
   onRestore: () => Promise<void>;
   onDelete: () => Promise<void>;
@@ -1080,7 +1153,7 @@ interface MetaProps {
   onBack?: () => void;
 }
 
-function NoteMeta({ note, notebooks, onPatch, onTrash, onRestore, onDelete, onHistory, onDuplicate, focus, onFocus, onSaveTemplate, onBack }: MetaProps) {
+function NoteMeta({ note, notebooks, onPatch, onPin, onTrash, onRestore, onDelete, onHistory, onDuplicate, focus, onFocus, onSaveTemplate, onBack }: MetaProps) {
   const trashed = note.trashedAt !== null;
   const stack = notebooks.find((nb) => nb.id === note.notebookId)?.stack;
 
@@ -1130,7 +1203,7 @@ function NoteMeta({ note, notebooks, onPatch, onTrash, onRestore, onDelete, onHi
               title={note.pinned ? t('unpin') : t('pin')}
               aria-label={note.pinned ? t('unpin') : t('pin')}
               aria-pressed={note.pinned}
-              onClick={() => void onPatch({ pinned: !note.pinned })}
+              onClick={() => void onPin(!note.pinned)}
             ><Icon name="pin" /></button>
             <button className="icon-btn history-btn" title={t('history')} aria-label={t('history')} onClick={() => void onHistory()}><Icon name="history" /></button>
             <button className="icon-btn focus-btn" title={focus ? t('exitFocus') : t('focusMode')} aria-label={t('focusMode')} aria-pressed={focus} onClick={onFocus}><Icon name="focus" /></button>

@@ -111,11 +111,16 @@ export function NoteEditor({ note, onSaved, initialCipher = null, aside }: Props
 
   const recorder = useRecorder((file) => void insertUpload(file));
 
+  const slash = {
+    paragraph: t('paragraph'), heading1: t('heading1'), heading2: t('heading2'),
+    bullets: t('bullets'), numbers: t('numbers'), checklist: t('checklist'),
+    quote: t('quote'), code: t('code'), table: t('table'), rule: t('rule'), insert: t('insert'),
+  };
   const editor = useEditor({
     editable: !readOnly,
     content: note.content,
     // Links are handled below: internal note links navigate, external ones need Ctrl/Cmd+click.
-    extensions: noteExtensions(),
+    extensions: noteExtensions(undefined, { slash }),
     onUpdate: ({ editor }) => schedule({ content: editor.getHTML() }),
     editorProps: {
       handleDOMEvents: {

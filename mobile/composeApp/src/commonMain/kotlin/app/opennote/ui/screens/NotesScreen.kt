@@ -1,8 +1,10 @@
 package app.opennote.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
@@ -21,7 +23,6 @@ import app.opennote.ui.decodeImage
 import app.opennote.ui.listDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -186,13 +187,17 @@ fun NotesScreen(kind: NoteListKind) {
     }
 }
 
-/** A note in a list. Swipe right to pin or unpin (restore, in the trash), left to move it to the trash (delete, in the trash). */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A note in a list. Swipe right to pin or unpin (restore, in the trash), left to move it to the trash (delete, in the trash).
+ *  A long press opens the same actions in a menu anchored to the row. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun NoteRow(n: NoteSummary, selected: Boolean = false, trash: Boolean = false, image: String? = null) {
     val env = LocalApp.current
     val s = strings
     val state = rememberSwipeToDismissBoxState()
+    var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    fun act(block: suspend () -> Unit) { env.scope.launch { block() } }
     SwipeToDismissBox(
         state = state,
         onDismiss = { value ->
@@ -220,32 +225,83 @@ fun NoteRow(n: NoteSummary, selected: Boolean = false, trash: Boolean = false, i
             }
         },
     ) {
-        Row(
-            Modifier.fillMaxWidth()
-                // Opaque: the swipe actions are drawn underneath.
-                .background(if (selected) MaterialTheme.colorScheme.primaryContainer.compositeOver(MaterialTheme.colorScheme.background) else MaterialTheme.colorScheme.background)
-                .clickable { env.nav.push(Screen.Note(n.id)) }
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-        ) {
-            Column(Modifier.weight(1f).heightIn(min = 72.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (n.pinned) Icon(Icons.Filled.Star, s.pinned, Modifier.size(16.dp).padding(end = 3.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text(n.title.ifEmpty { s.untitled }, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (n.reminderAt != null) Icon(Icons.Filled.Notifications, s.reminder, Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (n.snippet.isNotEmpty()) Text(n.snippet, Modifier.padding(top = 2.dp), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.weight(1f, fill = true).heightIn(min = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(listDate(n.updatedAt), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    for (t in n.tags.take(3)) {
-                        Text(t, fontSize = 12.sp, maxLines = 1, modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 1.dp))
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth()
+                    // Opaque: the swipe actions are drawn underneath.
+                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer.compositeOver(MaterialTheme.colorScheme.background) else MaterialTheme.colorScheme.background)
+                    .combinedClickable(
+                        onClick = { env.nav.push(Screen.Note(n.id)) },
+                        onLongClickLabel = s.noteActions,
+                        onLongClick = { menu = true },
+                    )
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
+                Column(Modifier.weight(1f).heightIn(min = 72.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (n.pinned) Icon(Icons.Filled.Star, s.pinned, Modifier.size(16.dp).padding(end = 3.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(n.title.ifEmpty { s.untitled }, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (n.reminderAt != null) Icon(Icons.Filled.Notifications, s.reminder, Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (n.snippet.isNotEmpty()) Text(n.snippet, Modifier.padding(top = 2.dp), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.weight(1f, fill = true).heightIn(min = 8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(listDate(n.updatedAt), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        for (t in n.tags.take(3)) {
+                            Text(t, fontSize = 12.sp, maxLines = 1, modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 1.dp))
+                        }
                     }
                 }
+                if (image != null) Thumbnail(image, Modifier.padding(start = 14.dp).size(92.dp))
             }
-            if (image != null) Thumbnail(image, Modifier.padding(start = 14.dp).size(92.dp))
+            DropdownMenu(menu, { menu = false }) {
+                if (trash) {
+                    DropdownMenuItem(text = { Text(s.restore) }, onClick = {
+                        menu = false
+                        act { env.repo.write { restoreNote(n.id) }; env.message(s.restored) }
+                    })
+                    DropdownMenuItem(text = { Text(s.deleteForever, color = MaterialTheme.colorScheme.error) }, onClick = {
+                        menu = false
+                        confirmDelete = true
+                    })
+                } else {
+                    DropdownMenuItem(text = { Text(s.openNote) }, onClick = { menu = false; env.nav.push(Screen.Note(n.id)) })
+                    DropdownMenuItem(text = { Text(if (n.pinned) s.unpin else s.pin) }, onClick = {
+                        menu = false
+                        act { env.repo.write { updateNote(n.id, NoteInput(pinned = !n.pinned)) } }
+                    })
+                    DropdownMenuItem(text = { Text(s.duplicate) }, onClick = {
+                        menu = false
+                        act { val copy = env.repo.write { duplicateNote(n.id) }; env.nav.push(Screen.Note(copy.id)) }
+                    })
+                    DropdownMenuItem(text = { Text(s.saveAsTemplate) }, onClick = {
+                        menu = false
+                        act { env.repo.write { saveAsTemplate(n.id) }; env.message(s.templateSaved) }
+                    })
+                    HorizontalDivider()
+                    DropdownMenuItem(text = { Text(s.delete, color = MaterialTheme.colorScheme.error) }, onClick = {
+                        menu = false
+                        act { env.repo.write { trashNote(n.id) }; env.message(s.movedToTrash) }
+                    })
+                }
+            }
         }
     }
     HorizontalDivider(Modifier.padding(start = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            text = { Text(s.confirmDelete) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    act { env.repo.write { deleteNotePermanently(n.id) } }
+                }) { Text(s.deleteForever, color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(s.cancel) } },
+        )
+    }
 }
 
 /** The first picture of a note, small, decoded once and kept for the session. */
