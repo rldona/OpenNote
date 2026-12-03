@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanPaste, destroyEditors, makeEditor, pasteText } from './editorHelpers';
+import { filesToInsert } from '../src/editorBehavior';
 
 afterEach(destroyEditors);
 
@@ -76,5 +77,56 @@ describe('checklist round trip', () => {
     expect(once).toContain('nested bullet');
     expect(twice).toContain('nested bullet');
     expect(thrice).toBe(twice);
+  });
+});
+
+describe('pasting from Word and Google Docs', () => {
+  const wordLine = (level: number, marker: string, text: string) =>
+    `<p class="MsoListParagraph" style="text-indent:-18.0pt;mso-list:l0 level${level} lfo1"><![if !supportLists]><span style="font-family:Symbol"><span style="mso-list:Ignore">${marker}<span style="font:7.0pt 'Times New Roman'">&nbsp;&nbsp;&nbsp;</span></span></span><![endif]>${text}</p>`;
+
+  it('rebuilds the lists Word copies as paragraphs with a typed bullet, nested by level', () => {
+    const editor = makeEditor();
+    const cleaned = cleanPaste(editor, `<p class="MsoNormal">Intro</p>${wordLine(1, '·', 'Uno')}${wordLine(2, 'o', '<b>Dentro</b>')}${wordLine(1, '·', 'Dos')}<p class="MsoNormal">Fin</p>`);
+    editor.commands.setContent(cleaned);
+    expect(editor.getHTML()).toBe('<p>Intro</p><ul><li><p>Uno</p><ul><li><p><strong>Dentro</strong></p></li></ul></li><li><p>Dos</p></li></ul><p>Fin</p>');
+  });
+
+  it('makes a numbered list from numbered markers, and a new list after a paragraph in between', () => {
+    const editor = makeEditor();
+    editor.commands.setContent(cleanPaste(editor, `${wordLine(1, '1.', 'Uno')}${wordLine(1, '2.', 'Dos')}<p class="MsoNormal">Texto</p>${wordLine(1, 'a)', 'Otra')}`));
+    expect(editor.getHTML()).toBe('<ol><li><p>Uno</p></li><li><p>Dos</p></li></ol><p>Texto</p><ol><li><p>Otra</p></li></ol><p></p>');
+  });
+
+  it('keeps underline, strike-through and highlight written as styles', () => {
+    const editor = makeEditor();
+    editor.commands.setContent(cleanPaste(editor,
+      '<p><span style="text-decoration:underline">sub</span> <span style="text-decoration-line:line-through">tach</span> <span style="background-color:#ffff00">res</span> <span style="background-color:transparent;color:#000">nada</span></p>'));
+    expect(editor.getHTML()).toBe('<p><u>sub</u> <s>tach</s> <mark>res</mark> nada</p>');
+  });
+
+  it('does not underline a link, or highlight a table cell with a background', () => {
+    const editor = makeEditor();
+    editor.commands.setContent(cleanPaste(editor,
+      '<p><a href="https://example.com"><span style="text-decoration:underline;color:#1155cc">enlace</span></a></p><table><tr><td style="background-color:#eee"><p>celda</p></td></tr></table>'));
+    const html = editor.getHTML();
+    expect(html).not.toContain('<u>');
+    expect(html).not.toContain('<mark>');
+    expect(html).toContain('href="https://example.com"');
+  });
+});
+
+describe('a clipboard with files in it', () => {
+  const clipboard = (types: Record<string, string>, names: string[]) =>
+    ({ files: names.map((name) => new File(['x'], name)), getData: (type: string) => types[type] ?? '' }) as unknown as DataTransfer;
+
+  it('pastes the text when a program adds a picture of what was copied (Word, Excel)', () => {
+    expect(filesToInsert(clipboard({ 'text/html': '<table><tr><td>42</td></tr></table>', 'text/plain': '42' }, ['image.png']))).toEqual([]);
+  });
+
+  it('uploads a screenshot, a file from the file manager and a picture copied from a page', () => {
+    expect(filesToInsert(clipboard({}, ['shot.png']))).toHaveLength(1);
+    expect(filesToInsert(clipboard({ 'text/plain': 'informe.pdf' }, ['informe.pdf']))).toHaveLength(1);
+    expect(filesToInsert(clipboard({ 'text/html': '<meta charset="utf-8"><img src="https://example.com/a.png">' }, ['a.png']))).toHaveLength(1);
+    expect(filesToInsert(null)).toEqual([]);
   });
 });

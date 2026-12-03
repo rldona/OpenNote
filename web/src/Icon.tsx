@@ -1,6 +1,12 @@
 /** Inline stroke icons (24x24 grid). Drawn with currentColor so they follow the theme; no icon font or network needed. */
 const paths = {
   home: 'M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5',
+  alignLeft: 'M4 6h16M4 10.5h10M4 15h16M4 19.5h10',
+  alignCenter: 'M4 6h16M7 10.5h10M4 15h16M7 19.5h10',
+  alignRight: 'M4 6h16M10 10.5h10M4 15h16M10 19.5h10',
+  alignJustify: 'M4 6h16M4 10.5h16M4 15h16M4 19.5h16',
+  indent: 'M4 6h16M11 10.5h9M11 15h9M4 19.5h16M4 10l3.5 2.75L4 15.5',
+  outdent: 'M4 6h16M11 10.5h9M11 15h9M4 19.5h16M7.5 10 4 12.75l3.5 2.75',
   notes: 'M7 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 7 20zM14.5 3.5V8H19M10 12h6M10 15.5h6',
   notebook: 'M6 3.5h11.5a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6zM6 3.5v17M3.5 7.5H6M3.5 12H6M3.5 16.5H6M10 8h5',
   tag: 'M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-7.3 7.3a1 1 0 0 1-1.4 0zM8.5 8.5h.01',
