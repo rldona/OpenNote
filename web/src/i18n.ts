@@ -27,6 +27,7 @@ const en = {
   density: 'Note list', densityComfortable: 'With preview', densityCompact: 'Compact', sortBy: 'Sort by', sortUpdated: 'Last updated', sortCreated: 'Date created', sortTitle: 'Title',
   hideSidebar: 'Hide sidebar', showSidebar: 'Show sidebar', focusMode: 'Focus mode', exitFocus: 'Leave focus mode', data: 'Import and export', notesCount: '{n} notes', noteCountOne: '1 note',
   notebooksIntro: 'Every notebook with its notes. Open one to see what is inside.', updatedOn: 'Updated {date}', emptyNotebook: 'Empty', pinnedNotes: 'Pinned notes', shortcuts: 'Tip: press / or Ctrl/⌘+K to search, Ctrl/⌘+N for a new note',
+  heading3: 'Heading 3', clearFormat: 'Clear formatting', indent: 'Increase indent', outdent: 'Decrease indent', align: 'Alignment', alignLeft: 'Align left', alignCenter: 'Centre', alignRight: 'Align right', alignJustify: 'Justify', tableTools: 'Table', rowAbove: 'Insert row above', rowBelow: 'Insert row below', colLeft: 'Insert column left', colRight: 'Insert column right', deleteRow: 'Delete row', deleteCol: 'Delete column', headerRow: 'Header row', deleteTable: 'Delete table',
 };
 const es: typeof en = {
   account: 'Cuenta', thisDevice: 'Este dispositivo', localOnly: 'Las notas se guardan solo en este dispositivo', whatsNew: 'Novedades', help: 'Ayuda',
@@ -57,6 +58,7 @@ const es: typeof en = {
   density: 'Lista de notas', densityComfortable: 'Con vista previa', densityCompact: 'Compacta', sortBy: 'Ordenar por', sortUpdated: 'Última modificación', sortCreated: 'Fecha de creación', sortTitle: 'Título',
   hideSidebar: 'Ocultar barra lateral', showSidebar: 'Mostrar barra lateral', focusMode: 'Modo concentración', exitFocus: 'Salir del modo concentración', data: 'Importar y exportar', notesCount: '{n} notas', noteCountOne: '1 nota',
   notebooksIntro: 'Todos tus cuadernos con sus notas. Abre uno para ver su contenido.', updatedOn: 'Actualizada {date}', emptyNotebook: 'Vacío', pinnedNotes: 'Notas fijadas', shortcuts: 'Consejo: pulsa / o Ctrl/⌘+K para buscar, Ctrl/⌘+N para una nota nueva',
+  heading3: 'Título 3', clearFormat: 'Borrar formato', indent: 'Aumentar sangría', outdent: 'Reducir sangría', align: 'Alineación', alignLeft: 'Alinear a la izquierda', alignCenter: 'Centrar', alignRight: 'Alinear a la derecha', alignJustify: 'Justificar', tableTools: 'Tabla', rowAbove: 'Insertar fila encima', rowBelow: 'Insertar fila debajo', colLeft: 'Insertar columna a la izquierda', colRight: 'Insertar columna a la derecha', deleteRow: 'Eliminar fila', deleteCol: 'Eliminar columna', headerRow: 'Fila de encabezado', deleteTable: 'Eliminar tabla',
 };
 export type Key = keyof typeof en;
 /** Language: ?lang=en|es (remembered), otherwise the browser's. */

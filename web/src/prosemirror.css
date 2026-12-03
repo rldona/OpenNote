@@ -1,6 +1,7 @@
 /* How a note's content looks. Shared by the web editor (styles.css) and the editor embedded in the mobile apps (embed/).
    Uses the theme tokens (--accent, --muted, --border, --bg-hover, --mark, --radius, --accent-soft) of whichever page includes it. */
-.ProseMirror { outline: none; min-height: 60vh; }
+/* --list-indent is the one step every list shares: where the text of an item starts, and how far a nested list moves in. */
+.ProseMirror { outline: none; min-height: 60vh; --list-indent: 1.6em; container-type: inline-size; }
 .ProseMirror > :first-child { margin-top: 0; }
 .ProseMirror > :last-child { margin-bottom: 0; }
 .ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6 {
@@ -8,23 +9,35 @@
 }
 .ProseMirror h1 { font-size: 1.7em; letter-spacing: -.02em; }
 .ProseMirror h2 { font-size: 1.35em; letter-spacing: -.01em; }
+.ProseMirror h3 { font-size: 1.15em; }
 .ProseMirror p { margin: .55em 0; }
 .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; }
 .ProseMirror img { max-width: 100%; height: auto; border-radius: 8px; }
 .ProseMirror a { color: var(--accent); }
 .ProseMirror mark { background: var(--mark); color: inherit; border-radius: 3px; }
 
-/* Lists share one rhythm so a list does not grow taller than the text around it. Nested lists get their own indent. */
-.ProseMirror ul, .ProseMirror ol { margin: .55em 0; padding-left: 1.5em; }
+/* Lists share one rhythm so a list does not grow taller than the text around it. Nested lists get their own indent.
+   A list nested in a checklist item sits in the item's <div>, hence the `li > div >` twins. */
+.ProseMirror ul, .ProseMirror ol { margin: .55em 0; padding-left: var(--list-indent); }
 .ProseMirror li { margin: .15em 0; }
-.ProseMirror li > p { margin: .2em 0; }
-.ProseMirror li > p:first-child { margin-top: 0; }
-.ProseMirror li > p:last-child { margin-bottom: 0; }
-.ProseMirror li > ul, .ProseMirror li > ol { margin: .25em 0; }
+.ProseMirror li > p, .ProseMirror li > div > p { margin: .2em 0; }
+.ProseMirror li > p:first-child, .ProseMirror li > div > p:first-child { margin-top: 0; }
+.ProseMirror li > p:last-child, .ProseMirror li > div > p:last-child { margin-bottom: 0; }
+.ProseMirror li > ul, .ProseMirror li > ol, .ProseMirror li > div > ul, .ProseMirror li > div > ol { margin: .25em 0; }
 .ProseMirror ul ul { list-style-type: circle; }
 .ProseMirror ul ul ul { list-style-type: square; }
+/* A bullet list in a checklist item is a first level of bullets, although it is a <ul> inside a <ul>. */
+.ProseMirror ul[data-type='taskList'] > li > div > ul:not([data-type]) { list-style-type: disc; }
 .ProseMirror ol ol { list-style-type: lower-alpha; }
 .ProseMirror ol ol ol { list-style-type: lower-roman; }
+
+/* A paragraph moved in with the indent buttons: the same step as a list level. */
+.ProseMirror [data-indent='1'] { margin-left: calc(var(--list-indent) * 1); }
+.ProseMirror [data-indent='2'] { margin-left: calc(var(--list-indent) * 2); }
+.ProseMirror [data-indent='3'] { margin-left: calc(var(--list-indent) * 3); }
+.ProseMirror [data-indent='4'] { margin-left: calc(var(--list-indent) * 4); }
+.ProseMirror [data-indent='5'] { margin-left: calc(var(--list-indent) * 5); }
+.ProseMirror [data-indent='6'] { margin-left: calc(var(--list-indent) * 6); }
 
 .ProseMirror blockquote { border-left: 3px solid var(--accent); margin: .8em 0; padding-left: 14px; color: var(--muted); }
 .ProseMirror blockquote > :first-child { margin-top: 0; }
@@ -34,32 +47,52 @@
 .ProseMirror pre code { background: none; padding: 0; }
 .ProseMirror hr { border: 0; border-top: 1px solid var(--border); margin: 1.2em 0; }
 
-.ProseMirror table { border-collapse: separate; border-spacing: 0; width: 100%; margin: .8em 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.ProseMirror td, .ProseMirror th { border: 0; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 6px 10px; vertical-align: top; min-width: 60px; }
+.ProseMirror table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; margin: .8em 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+/* While it can be edited a table lives in a wrapper, which scrolls sideways when its columns add up to more than the note. */
+.ProseMirror .tableWrapper { margin: .8em 0; overflow-x: auto; }
+.ProseMirror .tableWrapper > table { margin: 0; }
+.ProseMirror td, .ProseMirror th { position: relative; border: 0; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 6px 10px; vertical-align: top; min-width: 60px; }
 .ProseMirror td > p, .ProseMirror th > p { margin: .2em 0; }
 .ProseMirror tr > :last-child { border-right: 0; }
 .ProseMirror tr:last-child > * { border-bottom: 0; }
+/* The border of a column that can be dragged to resize it. */
+.ProseMirror .column-resize-handle { position: absolute; top: 0; bottom: 0; right: -2px; width: 4px; background: var(--accent); pointer-events: none; z-index: 1; }
+.ProseMirror.resize-cursor { cursor: col-resize; }
 .ProseMirror th { background: var(--bg-hover); text-align: left; }
 
-/* Checklists: the checkbox keeps the first text line, and the label is a big enough tap target on phones. */
-.ProseMirror ul[data-type='taskList'] { list-style: none; margin: .55em 0; padding-left: 2px; }
-.ProseMirror ul[data-type='taskList'] li { display: flex; gap: 8px; align-items: flex-start; margin: .15em 0; }
-.ProseMirror ul[data-type='taskList'] li > label {
-  display: flex; align-items: center; justify-content: center; flex: none; min-width: 24px; min-height: 24px;
-  margin-top: .05em; padding: 2px; user-select: none;
+/* Checklists. The checkbox takes the column a bullet or a number takes, so the text of every kind of list starts at the
+   same place, and it is as tall as one line of text, so it stays centred on the first line whatever the font size.
+   Only direct children (`>`): a bullet list inside an item keeps its bullets, and a subtask keeps its own state. */
+.ProseMirror ul[data-type='taskList'] { list-style: none; margin: .55em 0; padding-left: 0; }
+.ProseMirror ul[data-type='taskList'] > li { display: flex; align-items: flex-start; margin: .15em 0; }
+.ProseMirror ul[data-type='taskList'] > li > label {
+  position: relative; display: flex; align-items: center; flex: none; width: var(--list-indent);
+  height: 1.6em; height: 1lh; margin: 0; padding: 0; user-select: none;
 }
-.ProseMirror ul[data-type='taskList'] input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
-.ProseMirror ul[data-type='taskList'] li > div { flex: 1; min-width: 0; }
-.ProseMirror ul[data-type='taskList'] li > div > p { margin: .2em 0; }
-.ProseMirror ul[data-type='taskList'] li > div > p:first-child { margin-top: 0; }
-.ProseMirror ul[data-type='taskList'] li > div > p:last-child { margin-bottom: 0; }
-.ProseMirror ul[data-type='taskList'] ul[data-type='taskList'] { padding-left: 22px; margin: .25em 0; }
-.ProseMirror ul[data-type='taskList'] li[data-checked='true'] > div { text-decoration: line-through; color: var(--muted); }
+/* A bigger target than the 16px box, without moving anything. */
+.ProseMirror ul[data-type='taskList'] > li > label::before { content: ''; position: absolute; inset: -4px 0 -4px -8px; }
+.ProseMirror ul[data-type='taskList'] > li > label > input { position: relative; z-index: 1; accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.ProseMirror ul[data-type='taskList'] > li > div { flex: 1; min-width: 0; }
+.ProseMirror li > ul[data-type='taskList'], .ProseMirror li > div > ul[data-type='taskList'] { margin: .25em 0; }
+.ProseMirror ul[data-type='taskList'] > li[data-checked='true'] > div > p { text-decoration: line-through; color: var(--muted); }
 .ProseMirror .selectedCell { background: var(--accent-soft); }
-.ProseMirror ul[data-type='taskList'] li[data-due]::after {
-  content: '📅 ' attr(data-due); font-size: 12px; color: var(--muted); background: var(--bg-hover);
-  border-radius: 999px; padding: 0 8px; align-self: center; white-space: nowrap;
+/* The due date: a pill beside the first line. In a narrow note (a phone) it goes on a line of its own above the item, so
+   it does not take a third of the width from the text. */
+.ProseMirror ul[data-type='taskList'] > li[data-due]::after {
+  content: '📅 ' attr(data-due); flex: none; align-self: flex-start; margin: 3.5px 0 0 8px;
+  font-size: .8em; line-height: 18px; color: var(--muted); background: var(--bg-hover);
+  border-radius: 999px; padding: 0 8px; white-space: nowrap;
 }
+@container (max-width: 480px) {
+  .ProseMirror ul[data-type='taskList'] > li[data-due] { flex-wrap: wrap; }
+  .ProseMirror ul[data-type='taskList'] > li[data-due]::after {
+    order: -1; flex-basis: 100%; margin: 0 0 0 calc(var(--list-indent) / .8); padding: 0; background: none;
+  }
+}
+
+/* What is selected as a whole (a picture, a recording, a divider) shows it. */
+.ProseMirror .ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ProseMirror hr.ProseMirror-selectednode { outline-offset: 5px; border-radius: 2px; }
 .ProseMirror audio { display: block; width: min(420px, 100%); margin: .6em 0; }
 
 /* The `/` menu, shared by the web editor and the embedded one. Outside the note body, so it carries token fallbacks. */

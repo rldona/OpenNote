@@ -16,7 +16,6 @@
  */
 import { Editor } from '@tiptap/core';
 import { noteExtensions } from '../editorSchema';
-import { indentCodeBlock } from '../editorBehavior';
 import type { SlashLabels } from '../editorSlash';
 import '../prosemirror.css';
 import './embed.css';
@@ -31,6 +30,11 @@ export interface EditorState {
   bold: boolean; italic: boolean; underline: boolean; strike: boolean; highlight: boolean; link: boolean;
   paragraph: boolean; heading1: boolean; heading2: boolean; blockquote: boolean; codeBlock: boolean;
   bulletList: boolean; orderedList: boolean; taskList: boolean;
+  heading3: boolean;
+  /** left, center, right or justify. */
+  align: string;
+  /** The cursor is in a table: the row and column commands apply. */
+  inTable: boolean;
   /** The cursor is in a checklist item; `due` is its date (YYYY-MM-DD) if it has one. */
   inTask: boolean; due: string | null;
   canUndo: boolean; canRedo: boolean;
@@ -74,6 +78,9 @@ function state(ed: Editor): EditorState {
     paragraph: ed.isActive('paragraph'), heading1: ed.isActive('heading', { level: 1 }), heading2: ed.isActive('heading', { level: 2 }),
     blockquote: ed.isActive('blockquote'), codeBlock: ed.isActive('codeBlock'),
     bulletList: ed.isActive('bulletList'), orderedList: ed.isActive('orderedList'), taskList: ed.isActive('taskList'),
+    heading3: ed.isActive('heading', { level: 3 }),
+    align: ['center', 'right', 'justify'].find((value) => ed.isActive({ textAlign: value })) ?? 'left',
+    inTable: ed.isActive('table'),
     inTask: task, due: task ? ((ed.getAttributes('taskItem').due as string | null) ?? null) : null,
     canUndo: ed.can().undo(), canRedo: ed.can().redo(),
   };
@@ -106,15 +113,22 @@ const COMMANDS: Record<string, (ed: Editor, arg?: string) => void> = {
   bulletList: (ed) => ed.chain().focus().toggleBulletList().run(),
   orderedList: (ed) => ed.chain().focus().toggleOrderedList().run(),
   taskList: (ed) => ed.chain().focus().toggleTaskList().run(),
-  /** Nest or un-nest the current list item (checklist items too). In a code block, indent two spaces like Tab. */
-  indent: (ed) => {
-    if (indentCodeBlock(ed)) return;
-    ed.chain().focus().sinkListItem(ed.isActive('taskItem') ? 'taskItem' : 'listItem').run();
-  },
-  outdent: (ed) => {
-    if (indentCodeBlock(ed, true)) return;
-    ed.chain().focus().liftListItem(ed.isActive('taskItem') ? 'taskItem' : 'listItem').run();
-  },
+  /** Nest or un-nest the current list item (checklist items too), indent a line of code like Tab, or indent a paragraph. */
+  indent: (ed) => ed.chain().focus().indent().run(),
+  outdent: (ed) => ed.chain().focus().outdent().run(),
+  heading3: (ed) => ed.chain().focus().toggleHeading({ level: 3 }).run(),
+  /** arg: left, center, right or justify. */
+  align: (ed, arg) => (arg && arg !== 'left' ? ed.chain().focus().setTextAlign(arg).run() : ed.chain().focus().unsetTextAlign().run()),
+  clearFormatting: (ed) => ed.chain().focus().clearFormatting().run(),
+  /** Inside a table. */
+  rowAbove: (ed) => ed.chain().focus().addRowBefore().run(),
+  rowBelow: (ed) => ed.chain().focus().addRowAfter().run(),
+  columnLeft: (ed) => ed.chain().focus().addColumnBefore().run(),
+  columnRight: (ed) => ed.chain().focus().addColumnAfter().run(),
+  deleteRow: (ed) => ed.chain().focus().deleteRow().run(),
+  deleteColumn: (ed) => ed.chain().focus().deleteColumn().run(),
+  headerRow: (ed) => ed.chain().focus().toggleHeaderRow().run(),
+  deleteTable: (ed) => ed.chain().focus().deleteTable().run(),
   /** arg: YYYY-MM-DD, or empty to clear. Only inside a checklist item. */
   due: (ed, arg) => { if (ed.isActive('taskItem')) ed.chain().focus().updateAttributes('taskItem', { due: arg || null }).run(); },
   /** arg: URL, or empty to remove the link. */

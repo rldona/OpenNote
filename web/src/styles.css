@@ -334,7 +334,9 @@ button.with-icon { display: inline-flex; align-items: center; justify-content: c
 .toolbar > button:hover { background: var(--bg-card); }
 .toolbar > button.active { background: var(--bg-card); border-color: var(--accent); color: var(--accent); }
 .toolbar .sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
-.editor-body { flex: 1 0 auto; padding: 14px var(--gutter) 80px; font-size: 15px; line-height: 1.65; }
+/* The gutters are padding of the editable area itself, so a click beside or below the text puts the caret on the nearest line. */
+.editor-body { flex: 1 0 auto; display: flex; flex-direction: column; font-size: 15px; line-height: 1.65; }
+.editor-body > .ProseMirror { flex: 1 0 auto; padding: 14px var(--gutter) 80px; }
 
 /* overview pages: home and notebooks */
 .page, .home { padding: 32px var(--gutter) 40px; overflow-y: auto; flex: 1; }
@@ -459,7 +461,7 @@ button.with-icon { display: inline-flex; align-items: center; justify-content: c
   padding: 4px max(8px, env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
 }
 .app.layout-s .toolbar-gap { flex: 0 0 4px; }
-.app.layout-s .editor-body { padding-bottom: 40px; }
+.app.layout-s .editor-body > .ProseMirror { padding-bottom: 40px; }
 .app.layout-s .toast { left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); text-align: center; }
 .app.layout-s.note-open .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
 .app.layout-s.note-open .bottom-nav { display: none; }

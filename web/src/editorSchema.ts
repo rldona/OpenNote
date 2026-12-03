@@ -3,10 +3,12 @@ import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
 import Highlight from '@tiptap/extension-highlight';
+import TextAlign from '@tiptap/extension-text-align';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Audio } from './AudioNode';
 import { writingBehaviour } from './editorBehavior';
+import { NoteFormat } from './editorFormat';
 import { withSlashMenu, type SlashLabels } from './editorSlash';
 
 /** Checklist item that can carry a due date, stored as data-due="YYYY-MM-DD". */
@@ -16,6 +18,8 @@ export const DueTaskItem = TaskItem.extend({
       ...this.parent?.(),
       due: {
         default: null,
+        // A new item made with Enter starts without the date of the one above it.
+        keepOnSplit: false,
         parseHTML: (el: HTMLElement) => el.getAttribute('data-due'),
         renderHTML: (attrs: Record<string, unknown>) => (attrs.due ? { 'data-due': attrs.due as string } : {}),
       },
@@ -43,7 +47,11 @@ export const noteExtensions = (
   Highlight,
   TaskList,
   DueTaskItem.configure({ nested: true }),
-  Table.configure({ resizable: false }),
+  // Paragraphs and headings can be centred, right-aligned or justified (style="text-align: …") and indented (data-indent).
+  TextAlign.configure({ types: ['heading', 'paragraph'] }),
+  NoteFormat,
+  // Columns are resized by dragging their border; the width is stored in the cells (colwidth), as the schema always allowed.
+  Table.configure({ resizable: true }),
   TableRow,
   TableHeader,
   TableCell,

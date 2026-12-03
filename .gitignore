@@ -10,3 +10,5 @@ desktop/release
 
 web/dist-standalone
 web/dist-embed
+web/test-results
+web/playwright-report
