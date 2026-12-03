@@ -6,6 +6,40 @@ when a `v*` tag is pushed; the section of the tag becomes the release notes.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-03
+
+### Added
+- **Alignment, paragraph indent and "clear formatting" in the note editor.** Paragraphs and headings can be centred,
+  right-aligned or justified and moved in up to six steps; in a list the indent buttons nest the item, and in a code block
+  they indent the selected lines. *Clear formatting* (text style menu, Ctrl/Cmd+\\) takes character styles, heading,
+  alignment and indent off the selection and keeps links and lists. `Ctrl/Cmd+]` and `Ctrl/Cmd+[` indent and outdent.
+- **Table editing.** With the caret in a table, the toolbar shows a table menu: insert a row above or below, a column left
+  or right, switch the header row, delete the row, the column or the table. Columns are resized by dragging their border.
+- **Heading 3** in the text style menu.
+- **Browser tests for the editor** (`npm run test:e2e -w web`, Playwright): layout of lists and checklists, real mouse and
+  keyboard selections, the clipboard, the toolbar and autosave, on the web styles and on the ones of the mobile editor.
+
+### Changed
+- **The list buttons work on what is selected, and only on that.** Selected lines become one item each, also when they
+  are lines of one paragraph (Shift-Enter, pasted text); a paragraph selected together with a list joins it; changing the
+  kind of a list changes the selected items and keeps their nesting, and taking a list away also takes nested items out.
+- **Lists and checklists line up.** The text of bullets, numbers and tasks starts in the same column and nested lists
+  move in by the same step; the checkbox is centred on the first line at any font size; on a narrow note the due date sits
+  on its own line above the task instead of taking width from the text.
+- A click beside or below the text puts the caret on the nearest line; a selected picture, recording or divider shows it.
+- The note's HTML is written once per save instead of on every keystroke, saves never overlap, and a failed save is retried.
+
+### Fixed
+- **A selection that ends at the start of the next line no longer drags that line along** into a list, a heading, a
+  quote or a code block.
+- Bullet and numbered lists inside a checklist item lost their markers, and an unchecked subtask of a checked task was
+  struck through.
+- Turning a list with nested items into a checklist (or back) broke it into loose paragraphs.
+- A new checklist item made with Enter inherited the due date of the item above.
+- **Pasting from Word, Excel and Google Docs.** Lists copied from Word arrive as lists instead of paragraphs with a typed
+  bullet; underline, strike-through and highlight written as styles are kept; and text or cells copied from a program
+  that also puts a picture of them on the clipboard are pasted as text, not uploaded as an image.
+
 ## [0.7.1] - 2026-11-29
 
 ### Fixed
