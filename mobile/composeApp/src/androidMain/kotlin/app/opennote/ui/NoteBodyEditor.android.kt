@@ -71,7 +71,7 @@ private object EditorWebView {
                         main.post {
                             val e = parseEditorMessage(json) ?: return@post
                             if (e is EditorEvent.Ready) ready.value = true
-                            listener?.invoke(e)
+                            deliverEditorEvent(listener, e)
                         }
                     }
                 },
@@ -118,7 +118,7 @@ actual fun NoteBodyEditor(
         onDispose { }
     }
     DisposableEffect(ready, noteKey) {
-        if (ready) webView.evaluateJavascript(loadScript(html, dark, editable), null)
+        if (ready) webView.evaluateJavascript(loadScript(html, dark, editable, noteKey), null)
         onDispose { }
     }
     AndroidView(

@@ -173,6 +173,10 @@ fun App() {
     LaunchedEffect(Unit) {
         val opened = AppCore.repo()
         EditorFiles.attachment = { id -> runCatching { opened.blocking { getAttachmentData(id) to getAttachment(id).mime } }.getOrNull() }
+        // The last edits of a note whose screen closed before they arrived from the page.
+        EditorChanges.unclaimed = { key, html ->
+            launch { runCatching { opened.write { updateNote(EditorChanges.noteId(key), NoteInput(content = html)) } } }
+        }
         repo = opened
     }
     // The last theme chosen, known before the database opens: no frame in the other theme's colours at start.

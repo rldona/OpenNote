@@ -36,6 +36,8 @@ kotlin {
         namespace = "app.opennote.ui"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
+        // JVM tests of the code around the editor (the messages of the embedded page): ./gradlew :composeApp:testAndroidHostTest
+        withHostTest { }
     }
     listOf(iosArm64(), iosSimulatorArm64()).forEach {
         it.binaries.framework {
@@ -61,6 +63,9 @@ kotlin {
         }
         commonMain {
             kotlin.srcDir(generateGoogleClients)
+        }
+        getByName("androidHostTest").dependencies {
+            implementation(kotlin("test"))
         }
         androidMain.dependencies {
             implementation(libs.androidx.webkit)

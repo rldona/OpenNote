@@ -7,7 +7,12 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.FormatAlignCenter
+import androidx.compose.material.icons.filled.FormatAlignJustify
+import androidx.compose.material.icons.filled.FormatAlignLeft
+import androidx.compose.material.icons.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.material.icons.filled.FormatClear
 import androidx.compose.material.icons.automirrored.filled.FormatIndentDecrease
 import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
 import androidx.compose.material.icons.filled.FormatItalic
@@ -78,6 +83,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -100,6 +106,11 @@ import app.opennote.core.Note
 import app.opennote.core.NoteInput
 import app.opennote.ui.EditorController
 import app.opennote.ui.EditorEvent
+import app.opennote.ui.EditorChanges
+import app.opennote.ui.ChangeRoute
+import app.opennote.core.SaveQueue
+import app.opennote.core.SaveStatus
+import app.opennote.core.mergedWith
 import app.opennote.ui.EditorState
 import app.opennote.ui.LocalApp
 import androidx.compose.foundation.layout.heightIn
@@ -112,7 +123,6 @@ import app.opennote.ui.isDarkTheme
 import app.opennote.ui.load
 import app.opennote.ui.strings
 import kotlin.time.Instant
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
@@ -144,7 +154,6 @@ fun NoteScreen(screen: Screen.Note) {
 
     var state by remember(id) { mutableStateOf(EditorState()) }
     var title by remember(id, bodyRev) { mutableStateOf(start.title) }
-    var saveJob by remember(id) { mutableStateOf<Job?>(null) }
     var showHistory by remember { mutableStateOf(false) }
     var showReminder by remember(id) { mutableStateOf(action == NoteAction.REMINDER) }
     var recording by remember(id) { mutableStateOf(false) }
@@ -163,13 +172,15 @@ fun NoteScreen(screen: Screen.Note) {
     var confirmDelete by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
 
-    fun save(patch: NoteInput) {
-        saveJob?.cancel()
-        saveJob = env.scope.launch {
-            delay(600)
+    // Title and body go through one queue (as on the web): never two writes at a time, a failed one is tried again.
+    val saver = remember(id) {
+        var last = SaveStatus.SAVED
+        SaveQueue<NoteInput>(env.scope, NoteInput::mergedWith, onStatus = { if (it == SaveStatus.ERROR && last != it) env.message(s.saveFailed); last = it }) { patch ->
             env.repo.write { updateNote(id, patch) }
         }
     }
+    DisposableEffect(saver) { onDispose { saver.dispose() } }
+    val noteKey = EditorChanges.noteKey(id, bodyRev)
 
     // A new task: the cursor goes into its empty checklist item once the editor has the note.
     if (action == NoteAction.TASK) LaunchedEffect(id) { delay(450); controller.focus() }
@@ -221,7 +232,7 @@ fun NoteScreen(screen: Screen.Note) {
         // ---- title and tags
         BasicTextField(
             value = title,
-            onValueChange = { title = it; save(NoteInput(title = it)) },
+            onValueChange = { title = it; saver.schedule(NoteInput(title = it)) },
             readOnly = trashed,
             textStyle = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -237,7 +248,7 @@ fun NoteScreen(screen: Screen.Note) {
         )
         // ---- body
         NoteBodyEditor(
-            noteKey = "$id:$bodyRev",
+            noteKey = noteKey,
             html = start.content,
             dark = isDarkTheme(env.theme),
             visible = LocalSettled.current,
@@ -246,7 +257,12 @@ fun NoteScreen(screen: Screen.Note) {
             onEvent = { e ->
                 when (e) {
                     is EditorEvent.State -> state = e.state
-                    is EditorEvent.Change -> env.scope.launch { env.repo.write { updateNote(id, NoteInput(content = e.html)) } }
+                    // The page already waited for a pause in the typing: save without another delay.
+                    is EditorEvent.Change -> when (EditorChanges.route(e.key, noteKey)) {
+                        ChangeRoute.SCREEN -> saver.schedule(NoteInput(content = e.html), after = 0)
+                        ChangeRoute.APP -> EditorChanges.unclaimed?.invoke(e.key!!, e.html)
+                        ChangeRoute.DROP -> Unit
+                    }
                     is EditorEvent.Link -> {
                         val target = Regex("#/note/([\\w-]+)").find(e.href)?.groupValues?.get(1)
                         if (target != null) env.nav.push(Screen.Note(target)) else runCatching { uri.openUri(e.href) }
@@ -367,6 +383,25 @@ private fun FormatBar(
                     DropdownMenuItem(text = { Text(s.divider) }, leadingIcon = { Icon(Icons.Outlined.HorizontalRule, null) }, onClick = { insertMenu = false; controller.exec("rule") })
                 }
             }
+            // While the cursor is in a table, its menu comes first, where it is seen without scrolling the bar.
+            if (state.inTable) {
+                var tableMenu by remember { mutableStateOf(false) }
+                Box {
+                    BarIcon(Icons.Outlined.TableChart, s.tableTools, true) { tableMenu = true }
+                    DropdownMenu(tableMenu, { tableMenu = false }) {
+                        // Grouped as on the web: add rows and columns, the header row, then what deletes.
+                        val groups = listOf(
+                            listOf(s.rowAbove to "rowAbove", s.rowBelow to "rowBelow", s.colLeft to "columnLeft", s.colRight to "columnRight"),
+                            listOf(s.headerRow to "headerRow"),
+                            listOf(s.deleteRow to "deleteRow", s.deleteCol to "deleteColumn", s.deleteTable to "deleteTable"),
+                        )
+                        groups.forEachIndexed { i, group ->
+                            if (i > 0) HorizontalDivider()
+                            for ((label, cmd) in group) DropdownMenuItem(text = { Text(label) }, onClick = { tableMenu = false; controller.exec(cmd) })
+                        }
+                    }
+                }
+            }
             BarIcon(Icons.Outlined.CameraAlt, s.camera, false, onCamera)
             BarIcon(Icons.Outlined.Mic, s.recorder, false, onMic)
             BarIcon(Icons.Outlined.AttachFile, s.files, false, onFiles)
@@ -376,15 +411,38 @@ private fun FormatBar(
             BarIcon(Icons.Filled.FormatListNumbered, s.numbers, state.orderedList) { controller.exec("orderedList") }
             BarIcon(Icons.AutoMirrored.Filled.FormatIndentDecrease, s.outdent, false) { controller.exec("outdent") }
             BarIcon(Icons.AutoMirrored.Filled.FormatIndentIncrease, s.indent, false) { controller.exec("indent") }
+            var alignMenu by remember { mutableStateOf(false) }
+            Box {
+                val aligns = listOf(
+                    Triple("left", s.alignLeft, Icons.Filled.FormatAlignLeft), Triple("center", s.alignCenter, Icons.Filled.FormatAlignCenter),
+                    Triple("right", s.alignRight, Icons.Filled.FormatAlignRight), Triple("justify", s.alignJustify, Icons.Filled.FormatAlignJustify),
+                )
+                val current = aligns.firstOrNull { it.first == state.align } ?: aligns[0]
+                BarIcon(current.third, s.align, state.align != "left") { alignMenu = true }
+                DropdownMenu(alignMenu, { alignMenu = false }) {
+                    for ((value, label, icon) in aligns) DropdownMenuItem(
+                        text = { Text(label) }, leadingIcon = { Icon(icon, null) },
+                        trailingIcon = { if (value == current.first) Text("✓") },
+                        onClick = { alignMenu = false; controller.exec("align", value) },
+                    )
+                }
+            }
             Sep()
             var styleMenu by remember { mutableStateOf(false) }
             Box {
-                BarIcon(Icons.Filled.TextFields, s.textStyle, state.heading1 || state.heading2) { styleMenu = true }
+                val heading = state.heading1 || state.heading2 || state.heading3
+                BarIcon(Icons.Filled.TextFields, s.textStyle, heading) { styleMenu = true }
                 DropdownMenu(styleMenu, { styleMenu = false }) {
                     for ((label, cmd, on) in listOf(
-                        Triple(s.paragraph, "paragraph", state.paragraph && !state.heading1 && !state.heading2),
+                        Triple(s.paragraph, "paragraph", state.paragraph && !heading),
                         Triple(s.heading1, "heading1", state.heading1), Triple(s.heading2, "heading2", state.heading2),
+                        Triple(s.heading3, "heading3", state.heading3),
                     )) DropdownMenuItem(text = { Text((if (on) "✓  " else "     ") + label) }, onClick = { styleMenu = false; controller.exec(cmd) })
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(s.clearFormat) }, leadingIcon = { Icon(Icons.Filled.FormatClear, null) },
+                        onClick = { styleMenu = false; controller.exec("clearFormatting") },
+                    )
                 }
             }
             BarIcon(Icons.Filled.FormatBold, s.bold, state.bold) { controller.exec("bold") }

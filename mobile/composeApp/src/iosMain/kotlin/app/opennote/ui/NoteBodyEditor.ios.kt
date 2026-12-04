@@ -35,7 +35,7 @@ private class EditorMessages : NSObject(), WKScriptMessageHandlerProtocol {
     override fun userContentController(userContentController: WKUserContentController, didReceiveScriptMessage: WKScriptMessage) {
         val e = parseEditorMessage(didReceiveScriptMessage.body as? String ?: return) ?: return
         if (e is EditorEvent.Ready) EditorWebView.ready.value = true
-        EditorWebView.listener?.invoke(e)
+        deliverEditorEvent(EditorWebView.listener, e)
     }
 }
 
@@ -158,7 +158,7 @@ actual fun NoteBodyEditor(
         onDispose { }
     }
     DisposableEffect(ready, noteKey) {
-        if (ready) webView.evaluateJavaScript(loadScript(html, dark, editable), completionHandler = null)
+        if (ready) webView.evaluateJavaScript(loadScript(html, dark, editable, noteKey), completionHandler = null)
         onDispose { }
     }
     UIKitView(

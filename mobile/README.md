@@ -24,7 +24,7 @@ cd mobile && ./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test
 ```
 
 ```bash
-cd mobile && ./gradlew :androidApp:assembleDebug
+cd mobile && ./gradlew :composeApp:testAndroidHostTest :androidApp:assembleDebug
 ```
 
 ```bash
