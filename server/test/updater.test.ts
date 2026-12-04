@@ -97,7 +97,7 @@ describe('checking', () => {
     };
     expect((await checkForUpdate('0.2.0', get as typeof fetch)).status).toBe('available');
     expect(urls[0]).toBe('https://github.com/rldona/OpenNote/releases/latest/download/latest.json');
-    expect(urls.some((u) => u.includes('api.github.com'))).toBe(false);
+    expect(urls.some((u) => new URL(u).hostname === 'api.github.com')).toBe(false);
   });
 
   it('reports a newer release, an up-to-date app and failures', async () => {
