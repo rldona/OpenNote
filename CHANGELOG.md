@@ -6,6 +6,25 @@ when a `v*` tag is pushed; the section of the tag becomes the release notes.
 
 ## [Unreleased]
 
+### Added
+- **The 0.8.0 editor improvements on Android (and iOS).** The note body already is the web editor in a WebView, so the
+  list, selection, paste and layout fixes of 0.8.0 arrive with the new editor bundle; the native formatting bar now
+  reaches the new commands too. The text style menu has *Heading 3* and *Clear formatting*, an alignment button sets left,
+  centre, right or justified, the indent buttons also move paragraphs in, and with the cursor in a table a table menu
+  appears first in the bar: insert a row above or below, a column left or right, switch the header row, delete the row,
+  the column or the table. Dragging a column border to resize it needs a mouse or trackpad (prosemirror-tables has no
+  touch handling); widths set on another device are kept and shown.
+
+### Changed
+- On mobile, the title and the body of a note are saved through one queue, as on the web: never two writes of a note at
+  a time, and a save that fails is kept, reported once and tried again.
+
+### Fixed
+- On mobile, the last edits of a note that were still on their way from the editor when another note was opened (the
+  wide layout) or when the note was closed could be written into the next note or lost. Every change now carries the key
+  of the note it belongs to and is saved there; one from before a version was restored is dropped instead of overwriting
+  the restored text.
+
 ## [0.8.0] - 2026-12-03
 
 ### Added

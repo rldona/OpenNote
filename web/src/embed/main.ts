@@ -3,12 +3,14 @@
  * of the screen (title, tags, formatting bar) is native. Same schema as the web editor (../editorSchema.ts), so a note is
  * read and saved the same everywhere.
  *
- * Host → page:  window.OpenNoteEditor.load({ html, editable?, placeholder? })
+ * Host → page:  window.OpenNoteEditor.load({ html, editable?, placeholder?, key? })
  *               window.OpenNoteEditor.exec(command, arg?)        see COMMANDS
  *               window.OpenNoteEditor.setTheme({ dark, accentHue? })
  *               window.OpenNoteEditor.focus() / .flush()
  * Page → host:  { type: 'ready' }
- *               { type: 'change', html }        debounced 300 ms; also right away on flush()
+ *               { type: 'change', html, key? }  debounced 300 ms; also right away on flush(). `key` is the one given to
+ *                                               the load() whose note this is, so a change still on its way when the
+ *                                               host has moved to another note is saved to the right one.
  *               { type: 'state', state }        what the formatting bar shows (EditorState below)
  *               { type: 'link', href }          the user tapped a link (#/note/<id> or an outside URL)
  * Messages are JSON strings, sent to `window.OpenNoteAndroid.postMessage` (Android), to
@@ -22,7 +24,7 @@ import './embed.css';
 
 type Message =
   | { type: 'ready' }
-  | { type: 'change'; html: string }
+  | { type: 'change'; html: string; key?: string }
   | { type: 'state'; state: EditorState }
   | { type: 'link'; href: string };
 
@@ -58,6 +60,8 @@ function send(msg: Message) {
 let editor: Editor | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let lastState = '';
+/** The host's name for the note in the editor (load's `key`). */
+let noteKey: string | undefined;
 
 /** Sends a change still waiting for its debounce (before switching notes), and nothing otherwise. */
 const flushPending = () => {
@@ -67,7 +71,7 @@ const flushPending = () => {
 const flush = () => {
   clearTimeout(timer);
   timer = undefined;
-  if (editor) send({ type: 'change', html: editor.getHTML() });
+  if (editor) send(noteKey === undefined ? { type: 'change', html: editor.getHTML() } : { type: 'change', html: editor.getHTML(), key: noteKey });
 };
 
 function state(ed: Editor): EditorState {
@@ -156,8 +160,10 @@ const COMMANDS: Record<string, (ed: Editor, arg?: string) => void> = {
 };
 
 const api = {
-  load({ html, editable = true, placeholder = '…', slash }: {
+  load({ html, editable = true, placeholder = '…', slash, key }: {
     html: string;
+    /** Sent back with every change of this note. */
+    key?: string;
     editable?: boolean;
     placeholder?: string;
     /** Optional, partial labels of the `/` menu in the host's language; the rest keep their English defaults. */
@@ -166,6 +172,7 @@ const api = {
     // The page (and the WebView) stays loaded between notes; only the editor is rebuilt, so opening a note is quick and the
     // undo history of one note never reaches the next.
     flushPending();
+    noteKey = key;
     editor?.destroy();
     editor = new Editor({
       element: document.getElementById('editor')!,
