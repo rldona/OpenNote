@@ -43,6 +43,9 @@ on:
       - 'web/src/AudioNode.ts'
       - '.github/workflows/mobile.yml'
 
+permissions:
+  contents: read
+
 jobs:
   # The shared Kotlin code on the JVM, then the TypeScript engine reading back the location the Kotlin tests wrote.
   core:

@@ -141,6 +141,8 @@ class ReminderReceiver : BroadcastReceiver() {
 /** Alarms do not survive a restart or an update of the app: set them again. */
 class RescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Only the system broadcasts listed in the manifest may trigger this (the receiver is not exported either).
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val done = goAsync()
         AppCore.scope.launch {
             try { AppCore.refreshReminders(AppCore.repo()) } finally { done.finish() }

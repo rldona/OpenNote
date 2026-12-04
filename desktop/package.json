@@ -5,7 +5,10 @@
   "private": true,
   "type": "module",
   "description": "OpenNote desktop app: local-first notes with the server embedded.",
-  "author": { "name": "OpenNote contributors", "email": "opennote@users.noreply.github.com" },
+  "author": {
+    "name": "OpenNote contributors",
+    "email": "opennote@users.noreply.github.com"
+  },
   "homepage": "https://github.com/rldona/OpenNote",
   "license": "MIT",
   "main": "dist/main.mjs",
@@ -21,7 +24,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "electron": "44.9.0",
+    "electron": "44.9.1",
     "electron-builder": "^26.15.3",
     "esbuild": "^0.28.2",
     "typescript": "^5.7.2"
